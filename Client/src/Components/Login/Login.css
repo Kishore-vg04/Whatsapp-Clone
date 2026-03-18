@@ -1,0 +1,25 @@
+.login {
+    background-color: rgb(242, 242, 242);
+    height: 100vh;
+    display: grid;
+    width: 100%;
+    place-items: center;
+
+}
+.login-container {
+    padding: 100px;
+    text-align: center;
+    background-color: white;
+    border-radius: 10px;
+}
+.login-container img {
+    object-fit: contain;
+    height: 200px;
+    margin-bottom: 50px;
+}
+.login-container button {
+    margin-top: 10px;
+    text-transform: inherit !important;
+    background-color: rgb(59, 162, 59) !important;
+    color: white !important;
+}
