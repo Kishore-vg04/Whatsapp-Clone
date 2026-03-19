@@ -5,6 +5,7 @@ import './Chat.css';
 import axios from 'axios';
 import { useStateValue } from "../ContextApi/StateProvider";
 import { useParams } from 'react-router-dom';
+import Pusher from 'pusher-js';
 
 const Chat = () => {
   const [seed, setSeed] = useState('');
@@ -15,70 +16,75 @@ const Chat = () => {
   const [updatedAt, setUpdatedAt] = useState("");
   const [messages, setMessages] = useState([]);
 
-  // Random avatar seed
+  // Avatar seed
   useEffect(() => {
     setSeed(Math.floor(Math.random() * 5000));
   }, []);
 
-  // Fetch room info
+  // Fetch room + messages
   useEffect(() => {
     if (roomId) {
-      const fetchRoom = async () => {
-        try {
-          const res = await axios.get(`http://localhost:5000/room/${roomId}`);
+      // Room info
+      axios.get(`http://localhost:5000/room/${roomId}`)
+        .then(res => {
           setRoomName(res.data.name);
           setUpdatedAt(res.data.updatedAt);
-        } catch (err) {
-          console.error("Failed to fetch room:", err);
-        }
-      };
-      fetchRoom();
+        })
+        .catch(err => console.log(err));
+
+      // Messages
+      axios.get(`http://localhost:5000/messages/${roomId}`)
+        .then(res => setMessages(res.data))
+        .catch(err => console.log(err));
     }
   }, [roomId]);
 
-  // Fetch messages for this room
-  useEffect(() => {
-    if (roomId) {
-      const fetchMessages = async () => {
-        try {
-          const res = await axios.get(`http://localhost:5000/messages/sync?roomId=${roomId}`);
-          setMessages(res.data);
-        } catch (err) {
-          console.error("Failed to fetch messages:", err);
-        }
-      };
-      fetchMessages();
-    }
-  }, [roomId]);
+  useEffect(()=>{
+      const pusher = new Pusher('0a78fa0233f592d7c884', {
+        cluster: 'ap2'
+      });
+      var channel = pusher.subscribe('messages');
+      channel.bind('inserted', function(messages) {
+        setMessages((prevMessage)=>[...prevMessage,messages]);
+      });
+    },[]);
 
+  // Send message
   const sendMessage = async (e) => {
     e.preventDefault();
     if (!input) return;
 
-    try {
-      const newMessage = {
-        message: input,
-        name: user.displayName,
-        timestamp: new Date().toISOString(),
-        uid: user.uid,
-        roomId: roomId,
-      };
+    const newMessage = {
+      message: input,
+      name: user?.displayName,
+      timestamp: new Date().toISOString(),
+      uid: user?.uid,
+      roomId: roomId,
+    };
 
+    try {
       await axios.post("http://localhost:5000/messages/new", newMessage);
-      setMessages(prev => [...prev, newMessage]);
+
+      const res = await axios.get(`http://localhost:5000/messages/${roomId}`);
+      setMessages(res.data);
+
       setInput("");
     } catch (err) {
-      console.error("Failed to send message:", err);
+      console.log(err);
     }
   };
-  console.log(roomName);
+
   return (
     <div className='chat'>
       <div className='chat-header'>
         <Avatar src={`https://api.dicebear.com/9.x/human/${seed}.svg`} />
         <div className='chat-header-info'>
           <h3>{roomName || "Welcome to WhatsApp"}</h3>
-          <p>{updatedAt ? `Last seen at ${new Date(updatedAt).toString().slice(0,25)}` : "Select a group"}</p>
+          <p>
+            {updatedAt
+              ? `Last seen at ${new Date(updatedAt).toLocaleString()}`
+              : "Select a group"}
+          </p>
         </div>
         <div className='chat-headerright'>
           <IconButton><SearchOutlined /></IconButton>
@@ -89,7 +95,10 @@ const Chat = () => {
 
       <div className='chat-body'>
         {messages.map((msg, idx) => (
-          <p key={idx} className={`chat-message ${msg.uid === user.uid ? 'chat-receiver' : ''}`}>
+          <p
+            key={idx}
+            className={`chat-message ${msg.uid === user?.uid && 'chat-receiver'}`}
+          >
             <span className='chat-name'>{msg.name}</span>
             {msg.message}
             <span className='chat-message-time'>
@@ -99,18 +108,18 @@ const Chat = () => {
         ))}
       </div>
 
-      <div className='chat-footer'>
+      {roomName && <div className='chat-footer'>
         <InsertEmoticon />
         <form onSubmit={sendMessage}>
           <input
             type="text"
             placeholder="Type a message"
-            onChange={(e) => setInput(e.target.value)}
             value={input}
+            onChange={(e) => setInput(e.target.value)}
           />
           <button type="submit">Send</button>
         </form>
-      </div>
+      </div>}
     </div>
   );
 };
